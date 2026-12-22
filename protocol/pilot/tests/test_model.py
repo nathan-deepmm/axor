@@ -456,7 +456,8 @@ class SeededProperties(unittest.TestCase):
         actual["sponsor"] += m.sponsor
         actual.update({n: s.budget for n, s in m.seats.items()})
         paid = m.event_paid or 0
-        claims = {n: l * paid + s * (m.terms.eventMax - paid) for n, (l, s) in m.rights.items()}
+        claims = {n: longs * paid + shorts * (m.terms.eventMax - paid)
+                  for n, (longs, shorts) in m.rights.items()}
         self.assertEqual(sum(claims.values()), m.escrow)
         actual.update(claims)
         self.assertEqual(actual, expected)

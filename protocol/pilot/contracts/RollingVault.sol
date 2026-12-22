@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-AXOR
 pragma solidity ^0.8.30;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
@@ -9,11 +9,13 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 interface IVaultMarket {
+    function funded() external view returns (bool);
     function asset() external view returns (address);
     function next() external view returns (uint32);
     function rounds() external view returns (uint32);
     function lockTime() external view returns (uint256);
     function fee() external view returns (uint64);
+    function quotes(uint32 k) external view returns (uint64 published, uint64 price);
     function active(address) external view returns (bool);
     function stake(address) external view returns (uint256);
     function quantity(address) external view returns (uint32);
@@ -86,7 +88,9 @@ contract RollingVault is ERC20, ReentrancyGuard {
     constructor(IVaultMarket market_, bool long_, int16 limit_, uint32 lots_)
         ERC20(long_ ? "Axor Rolling Long" : "Axor Rolling Short", long_ ? "axLONG" : "axSHORT")
     {
-        if (lots_ == 0 || limit_ < -10000 || limit_ > 10000) revert InvalidRequest();
+        // Without funding a positive-fee market can miss the first lock and
+        // never advance. Do not allow a vault to escrow money against it.
+        if (!market_.funded() || lots_ == 0 || limit_ < -10000 || limit_ > 10000) revert InvalidRequest();
         market = market_;
         asset = IERC20(market_.asset());
         _scale = IERC20Metadata(address(asset)).decimals();
@@ -134,6 +138,9 @@ contract RollingVault is ERC20, ReentrancyGuard {
     {
         if (failed || amount == 0 || receiver == address(0) || receiver == address(this)) revert InvalidRequest();
         _checkOpen(round);
+        // Reserve alternate rounds for re-entry. Otherwise a tiny request, even
+        // one that is later cancelled, could force nonrenewal at EVERY mark.
+        if (round != 1 && round != market.rounds() && (round < 4 || round % 2 != 0)) revert WrongTime();
         if (batchRound == 0) {
             batchRound = round;
             // The stop is irrevocable even if every request is later cancelled.
@@ -194,9 +201,16 @@ contract RollingVault is ERC20, ReentrancyGuard {
         emit Claimed(id);
     }
 
+    // The outcome of this request's round is immutable. Delaying processing past
+    // a later shutdown must never turn an earlier valid issuance into a refund.
+    function _closedAt(uint32 round) private view returns (bool) {
+        (, uint64 p) = market.quotes(round);
+        return round == market.rounds() || p == 0;
+    }
+
     /// Terminal refunds need neither event finality nor a new mark. Exits stay locked.
     function refundEndedDeposits() external nonReentrant {
-        if (market.next() != 0 || deposits.length == 0) revert WrongTime();
+        if (market.next() != 0 || deposits.length == 0 || !_closedAt(batchRound)) revert WrongTime();
         _entries(0, 0, true);
         if (exits.length == 0) batchRound = 0;
     }
@@ -211,11 +225,12 @@ contract RollingVault is ERC20, ReentrancyGuard {
         uint256 a = idle;
         uint256 h = totalSupply();
         if (h == 0 && a != 0) revert Unsettled();
-        emit Priced(round, a, h, next == 0);
+        bool closed = _closedAt(round);
+        emit Priced(round, a, h, closed);
         if (h != 0 && a == 0) _fail();
         _exits(a, h);
         // A full old-cohort exit closes this batch. A fresh cohort must wait.
-        _entries(a, h, next == 0 || failed || (h != 0 && totalSupply() == 0));
+        _entries(a, h, closed || failed || (h != 0 && totalSupply() == 0));
         batchRound = 0;
     }
 

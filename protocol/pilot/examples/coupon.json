@@ -1,0 +1,18 @@
+{
+  "config": {"start": 10000, "step": 400, "rounds": 2, "fee": 7, "shortBps": 2500, "eventMax": 5},
+  "actions": [
+    ["place", 100, "Maya", true, -1, 3, 500],
+    ["place", 101, "Ben", false, -1, 3, 200],
+    ["mark", 10000, 1, 100],
+    ["advance", 10001, 1, "relay"],
+    ["stop", 10002, "Ben"],
+    ["mark", 10499, 2, 98],
+    ["report", 10500, 2],
+    ["advance", 11210, 2, "backup"],
+    ["resolve", 11211],
+    ["collect", 11212, "Ben"],
+    ["collect", 11213, "Maya"],
+    ["withdraw", 11214, "Maya"],
+    ["withdraw", 11215, "Ben"]
+  ]
+}

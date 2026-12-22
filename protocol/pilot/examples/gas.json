@@ -1,0 +1,249 @@
+{
+  "market": {
+    "0": {
+      "publish": 52496,
+      "open": 73443,
+      "renewMark": 52496,
+      "renew": 56331,
+      "stopAll": 0,
+      "closeMark": 52496,
+      "closeAndDetach": 53960,
+      "relayPull": 38888
+    },
+    "2": {
+      "firstPlace": 166594,
+      "lastPlace": 132742,
+      "publish": 52496,
+      "open": 108074,
+      "renewMark": 52496,
+      "renew": 92218,
+      "stopAll": 79594,
+      "closeMark": 52496,
+      "closeAndDetach": 202881,
+      "report": 71132,
+      "resolve": 34681,
+      "collectAndWithdrawAll": 157208,
+      "sponsorPull": 41009,
+      "relayPull": 38888
+    },
+    "8": {
+      "firstPlace": 166594,
+      "lastPlace": 132742,
+      "publish": 52496,
+      "open": 214417,
+      "renewMark": 52496,
+      "renew": 198561,
+      "stopAll": 318376,
+      "closeMark": 52496,
+      "closeAndDetach": 516142,
+      "report": 71132,
+      "resolve": 34681,
+      "collectAndWithdrawAll": 633620,
+      "sponsorPull": 41009,
+      "relayPull": 38888
+    },
+    "16": {
+      "firstPlace": 166594,
+      "lastPlace": 132742,
+      "publish": 52496,
+      "open": 363476,
+      "renewMark": 52496,
+      "renew": 347620,
+      "stopAll": 636752,
+      "closeMark": 52496,
+      "closeAndDetach": 941356,
+      "report": 71132,
+      "resolve": 34681,
+      "collectAndWithdrawAll": 1268836,
+      "sponsorPull": 41009,
+      "relayPull": 38888
+    },
+    "32": {
+      "firstPlace": 166594,
+      "lastPlace": 132742,
+      "publish": 52496,
+      "open": 667841,
+      "renewMark": 52496,
+      "renew": 651985,
+      "stopAll": 1273504,
+      "closeMark": 52496,
+      "closeAndDetach": 1794275,
+      "report": 71132,
+      "resolve": 34681,
+      "collectAndWithdrawAll": 2539268,
+      "sponsorPull": 41009,
+      "relayPull": 38888
+    }
+  },
+  "holders": {
+    "1": 81494,
+    "1024": 81494
+  },
+  "queues": 1343551,
+  "auctions": {
+    "staggered": {
+      "2": {
+        "tree": 28971,
+        "volume": 30338,
+        "scan": 28218
+      },
+      "8": {
+        "tree": 56485,
+        "volume": 70175,
+        "scan": 73201
+      },
+      "16": {
+        "tree": 100399,
+        "volume": 141320,
+        "scan": 189078
+      },
+      "32": {
+        "tree": 194173,
+        "volume": 306676,
+        "scan": 612483
+      },
+      "64": {
+        "tree": 405090,
+        "volume": 682439,
+        "scan": 2225906
+      },
+      "128": {
+        "tree": 873018,
+        "volume": 1526019,
+        "scan": 8519196
+      }
+    },
+    "tied": {
+      "2": {
+        "tree": 28563,
+        "volume": 29930,
+        "scan": 27810
+      },
+      "8": {
+        "tree": 54853,
+        "volume": 69598,
+        "scan": 74908
+      },
+      "16": {
+        "tree": 97135,
+        "volume": 141643,
+        "scan": 202509
+      },
+      "32": {
+        "tree": 187645,
+        "volume": 310487,
+        "scan": 679890
+      },
+      "64": {
+        "tree": 392034,
+        "volume": 696602,
+        "scan": 2523377
+      },
+      "128": {
+        "tree": 846906,
+        "volume": 1567638,
+        "scan": 9765243
+      }
+    },
+    "miss": {
+      "2": {
+        "tree": 27594,
+        "volume": 28679,
+        "scan": 26204
+      },
+      "8": {
+        "tree": 40421,
+        "volume": 61792,
+        "scan": 38841
+      },
+      "16": {
+        "tree": 57223,
+        "volume": 127693,
+        "scan": 55702
+      },
+      "32": {
+        "tree": 90889,
+        "volume": 285865,
+        "scan": 89459
+      },
+      "64": {
+        "tree": 158462,
+        "volume": 652744,
+        "scan": 157122
+      },
+      "128": {
+        "tree": 294582,
+        "volume": 1487908,
+        "scan": 293036
+      }
+    }
+  },
+  "prefix": {
+    "32": {
+      "cold": 179993,
+      "rewrite": 60665,
+      "full": 33285,
+      "partial": 123217,
+      "idle": 26905,
+      "wide": 55573,
+      "reverse": 33877,
+      "read": 39861
+    },
+    "1024": {
+      "cold": 292873,
+      "rewrite": 88045,
+      "full": 33285,
+      "partial": 236109,
+      "idle": 26905,
+      "wide": 55585,
+      "reverse": 33889,
+      "read": 52729
+    },
+    "1048576": {
+      "cold": 518633,
+      "rewrite": 142805,
+      "full": 33285,
+      "partial": 461869,
+      "idle": 26905,
+      "wide": 55597,
+      "reverse": 33901,
+      "read": 78454
+    }
+  },
+  "flows": {
+    "enqueue": 5382206,
+    "claim": 1741365
+  },
+  "failures": {
+    "priceTimeout": {
+      "firstPlace": 166594,
+      "lastPlace": 132742,
+      "publish": 52496,
+      "open": 667841,
+      "renewMark": 52496,
+      "renew": 651985,
+      "stopAll": 1273504,
+      "closeAndDetach": 1786145,
+      "report": 71132,
+      "resolve": 34681,
+      "collectAndWithdrawAll": 2539268,
+      "sponsorPull": 41009,
+      "relayPull": 38888
+    },
+    "reportTimeout": {
+      "firstPlace": 166594,
+      "lastPlace": 132742,
+      "publish": 52496,
+      "open": 667841,
+      "renewMark": 52496,
+      "renew": 651985,
+      "stopAll": 1273504,
+      "closeMark": 52496,
+      "closeAndDetach": 1794275,
+      "resolve": 52136,
+      "collectAndWithdrawAll": 2539268,
+      "sponsorPull": 41009,
+      "relayPull": 38888
+    }
+  }
+}
