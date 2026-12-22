@@ -1,0 +1,379 @@
+---
+title: "Axor Black Paper"
+subtitle: "Trading a rolling position as an ERC-20 share"
+edition: "C1  /  Market design and implementation"
+date: "December 2026 · Local research edition"
+repository: "https://github.com/nathan-deepmm/axor"
+revision: "501db0698388cd355fa1f54bd5bb4bd0204667c6"
+shortrev: "501db06"
+caption: "One purchase, two exits. The trader sells some shares to the pool while a payment is pending and redeems the rest from the vault after settlement. Section 7 follows the cash."
+---
+
+## What the buyer gets {#ownership tabindex="-1"}
+
+Maya wants to sell half her exposure today. Ben wants to keep his opposing position until the next scheduled price. If a vault holds the position for Maya, she can sell half her ERC-20 shares on Uniswap without asking Ben to close.
+
+The distinction matters because two people with the same reference price can have different collateral, funding rates, entry dates and rights to past payments. Mixing their individual positions under one ticker would make the buyer's payoff depend on which position arrived last.
+
+### One policy per token
+
+In Axor's C1 pilot, each vault trades one side of one market, with a fixed funding limit and a cap on the number of trading units, or **lots**. The vault posts one funded order, called a **seat**. Each share represents an equal fraction of the vault's net assets, including idle collateral and any separate payment the vault earns. It gives no title to the reference asset.
+
+::: {.words}
+| Action | What changes | What stays put |
+|:---|:---|:---|
+| Sell existing shares | The buyer pays the seller or trades against pool reserves. | The vault's order, collateral and share supply. |
+| Enter or leave the vault | A batch issues or burns shares after settlement. | The price used for every accepted request in that batch. |
+| Renew a position | The market matches funded lots for another interval. | The share balances of existing holders. |
+:::
+
+The vault issues shares against accepted deposits **before it finds a match**. If only half its order fills, every holder shares in both the filled position and the idle cash. If nothing fills, the shares can represent cash alone. A later match changes exposure per share without minting more shares. A buyer can own a fraction of a lot but cannot choose the vault's next bid.
+
+::: {.result}
+**What to verify before buying:** the chain and vault address, the market terms, current filled lots, idle balance, pending rights and next exit window. `axLONG` and `axSHORT` describe a side; neither identifies a series.
+:::
+
+::: {.note}
+The [white paper's Appendix C](../WhitePaper/AxorWhitePaper.html#vault-accounting) describes several policies. [RollingVault][vault] implements the fixed-amount, retained-payment case. It starts a new pooled position; it cannot import an arbitrary open wallet position.
+:::
+
+## The checkpoint clock {#clock}
+
+At each scheduled checkpoint a designated source records a price, called a **mark**. A caller, or **relay**, may update the accounts much later. The relay must still use the agreed observation, even if a newer price is already known.
+
+A market fixes its first observation, interval $s$ and last round $R$. Round $k$ observes at $t_k=t_1+(k-1)s$. Time is in seconds. The interval must divide into four equal parts and last from 60 seconds to 365 days. There are 2 to 10,000 rounds. Only the current round can advance.
+
+### The final observation in the two-round example
+
+::: {.words}
+| Second | What the contract will accept |
+|:---|:---|
+| Before 10,300 | A stop for an existing order. The final round accepts no new order. |
+| 10,300 | Orders lock. The next observation is still 100 seconds away. |
+| 10,400–10,499 | The named source may publish once for the exact observation time 10,400. It publishes 98 at 10,499. |
+| 10,500 | A first price now would be late. A separate payment report of 2 arrives on time. |
+| 10,600 | If no price was archived, anyone may close without a new price transfer, funding charge or relay fee. |
+| 11,210 | A backup caller advances. The stored price wins. The payment report also remains valid. |
+:::
+
+In general, orders lock at $t_k-s/4$. The price window is $[t_k,t_k+s/4)$; the missing-price exit opens at $t_k+s/2$. An actual zero settles the old position and closes the series. A missing price does not settle it at zero. Both release remaining budgets. An early close never creates a future payment right.
+
+### Where trust enters
+
+[LocalMarket][market] checks the source address, instance, round, timestamp and publication window. It cannot detect a timely lie. There is no dispute period in this pilot. A late relay can also leave the next publication window too short or already closed. Permission to call is not a guarantee of service.
+
+::: {.note}
+[Replay the ordered actions][trace] or inspect the [deadline and replay tests][checks]. The pilot uses a single local test reporter. Peer settlement is deterministic given the accepted inputs; the reporter is trusted for their truth.
+:::
+
+## From bids to funded lots {#matching}
+
+The auction sets the cost of carrying exposure, not the reference price. A long bids the highest rate it will pay. A short asks the lowest rate it will accept. A negative clearing rate means the short pays the long.
+
+Read prices in **atoms**, the collateral token's smallest units, per whole lot. Let $P$ be the opening price and $P'$ the next mark. Short protection $b$ and the signed annual rate $r$ use basis points (100 bp = 1%). C1 allows $1\le b\le 10{,}000$ and $-10{,}000\le r\le 10{,}000$.
+
+### Settle the old book first
+
+For each matched lot, truncate funding toward zero **before** multiplying by quantity. The scheduled interval, not a caller's delay, determines the accrual. The short's price margin is $M(P)=\lceil Pb/10{,}000\rceil$.
+
+$$f=\operatorname{trunc}\!\left(\frac{P r s}{10{,}000\cdot31{,}536{,}000}\right)$$
+
+$$d=\min\{M(P),\max\{-P,\;P'-P-f\}\}$$
+
+The long receives $qd$ on $q$ old lots; the short receives its negative. Net funding with the price move before applying the bounds. A missed transfer outside them is a tracking loss, not a debt carried forward.
+
+::: {#signed}
+| One day, 100,000 to 125,000 | Funding | Before cap | Paid to long | Gap |
+|:---|---:|---:|---:|---:|
+| +365 bp, 25% protection | 10 | 24,990 | 24,990 | 0 |
+| −365 bp, 25% protection | −10 | 25,010 | 25,000 | 10 |
+:::
+
+### Then match the next interval
+
+Rank bids high to low and asks low to high, with earlier order IDs first on ties. Cross while the best bid covers the best ask. Fill the smaller remaining size and repeat. Every filled lot pays the highest accepted ask. Check matched quantity: a zero rate can mean either a trade at zero or no trade. Idle funds accrue no funding.
+
+::: {.note}
+[Settlement code][market] · [Auction code][auction] · [Integer model][model]. A single series-wide funding sum cannot price a wallet that held different quantities over time. The pilot books each interval's actual transfer instead.
+:::
+
+## Who pays for a checkpoint? {#fees}
+
+Closing must still work after the losing side has spent its entire price margin. C1 protects a fee reserve before matching, rather than asking the losing trader to send more money to leave.
+
+The sponsor prefunds $RF$ atoms for a fixed fee $F$ per valid advance. Each old lot on either side counts once. Before maturity, each seat also counts once for entry, renewal or stopping, including an unmatched order. At maturity only explicit stops add that extra unit. A zero price before maturity still uses ordinary weights.
+
+For total weight $W$, charge each weight unit $u=\lfloor F/W\rfloor$ when $W>0$, otherwise zero. A seat of weight $w$ pays $uw$. The sponsor contributes $F-uW$ and the caller receives exactly $F$ in withdrawable cash. An empty round therefore costs the sponsor the full fee. A timeout pays nothing. Unspent subsidy returns to the sponsor at closure.
+
+### How much can the next order offer?
+
+Start with the seat's budget $B$ **after** old transfers, event reserves and fees. Set aside $2F$. For the new price $P'$, one long lot costs $P'$; a short lot costs $M(P')$, plus the event ceiling only when entering the final interval. Call that cost $C$.
+
+$$q_{offer}=\min\!\left(q_{max},\left\lfloor\frac{B-2F}{C}\right\rfloor\right)$$
+
+Use this only on an open book with $B>2F$. Release seats that cannot offer a lot, are stopping or are closing. A positive offer with no fill stays funded and keeps its place in time priority. A stop before lock immediately frees an unfilled seat; a filled seat must settle first. Re-entry gets a new ID.
+
+### Why balances stay nonnegative
+
+The old lot cost covers the largest permitted loss plus any separate short reserve. Each seat's fee is at most $F$ since $uw\le uW\le F$. Even after the maximum loss, the reserved cushion covers the debit. Only the newly affordable quantity can renew. This is a local solvency argument under exact token transfers, not a promise of tracking.
+
+::: {.note}
+[Seat rules and checks][market]. At most 32 addresses participate, with one seat each, no top-ups and no wallet history scan. Multiple addresses can still belong to one person. A caller pays its own network gas; the fee is denominated in collateral.
+:::
+
+## Follow all 714 atoms {#payment}
+
+Maya posts 500 and Ben posts 200. A sponsor adds 14 for two calls. Ben asks to stop after the first match. He still owes the payment attached to the three lots he held into the final observation.
+
+This example models a separate coupon. The final mark of 98 excludes that coupon. Both orders quote −1 basis point at 100. Funding over 400 seconds truncates to zero. Ben must reserve 25 for price risk and another 5 per lot for the coupon, apart from the fee cushion.
+
+::: {#coupon .total}
+| After each action | Maya | Ben | Escrow | Sponsor | Relays |
+|:---|---:|---:|---:|---:|---:|
+| Fund | 500 | 200 | 0 | 14 | 0 |
+| Open three lots | 497 | 197 | 0 | 13 | 7 |
+| Close and detach | 488 | 184 | 15 | 13 | 14 |
+| Ben collects | 488 | 193 | 6 | 13 | 14 |
+| Maya collects | 494 | 193 | 0 | 13 | 14 |
+:::
+
+At entry the two orders each pay 3 of the 7 fee; the sponsor pays 1. At close there are six old lot units plus Ben's stop. Maya pays 3, Ben 4. The price fall transfers 6 from Maya to Ben. Ben's 15 moves into a separate account before the market releases his other funds.
+
+### Which right survives a missing price?
+
+At maturity the old quantities establish rights even on a price timeout. For a ceiling $E$ and reported amount $a$ per lot, each long lot receives $a$ and each short lot gets $E-a$ back. Here $a=2$ and $E=5$, so Maya receives 6 and Ben recovers 9. A report needs a nonzero evidence ID and an amount from zero through $E$ in $[t_R,t_R+2s)$. Without it, anyone may resolve at the deadline using $\lfloor E/2\rfloor$. Here that would also be 2; the evidence record distinguishes the paths.
+
+::: {.result}
+Maya withdraws 494 and Ben 193. The sponsor can withdraw 13 and each caller 7. All 714 atoms remain accounted for. A claim moves value to cash once; a withdrawal moves cash out of the contract.
+:::
+
+::: {.note}
+[Actions][trace] · [Expected balances][examples] · [Independent timeout cases][checks]. The midpoint fallback is a contractual allocation. It does not establish that an issuer made a payment.
+:::
+
+## When shares begin taking risk {#vault}
+
+A deposit in the queue earns nothing yet. An issued share takes risk even before its owner collects it. A share locked for redemption keeps taking risk until the batch is priced.
+
+The first request stops renewal. A filled seat still settles at the next mark. The requester may cancel before lock, but cannot undo that stop. The vault accepts up to 16 entries and 16 exits before the current round locks, only in round 1, even rounds from 4 onward, or at maturity. Anyone can post the released funds again before a later eligible auction. The vault can miss an interval or fail to find a match.
+
+### The six-mark test
+
+In round 1, deposits of 80 and 20 buy 100 shares. The order misses in round 2. In round 3 it matches five lots at 10. At round 4 the mark falls to 8. Those five lots lose 10, leaving 90 atoms for 100 shares. The 27 newly deposited atoms cannot absorb that loss.
+
+::: {#flows .words}
+| Request | Minimum | Result using the same 90 / 100 ratio |
+|:---|:---|:---|
+| Exit 20 shares | 18 atoms | Reserve 18 atoms and burn 20 shares. |
+| Exit 1 share | 2 atoms | Return the share; its payout rounds to zero. |
+| Enter 18 atoms | 20 shares | Issue 20 shares. |
+| Enter 9 atoms | 11 shares | Refund the 9 atoms; they buy only 10 shares. |
+:::
+
+The ratio uses released assets $A$ and old supply $H$. The vault first collects resolved rights and withdraws released cash. It excludes pending deposits, funded payouts and stray transfers. Exits receive $\lfloor xA/H\rfloor$ atoms for $x$ shares. Deposits receive $\lfloor yH/A\rfloor$ shares for $y$ atoms, or one for one at inception. The batch ends with 90 backing 100 shares again.
+
+The vault rejects deposits that would buy zero shares or exceed the supply limit. If all old shares retire, it refunds same-batch deposits and assigns leftover atoms by largest fractional remainder, breaking ties by request order. Zero backing with positive supply ends issuance. At closure it refunds final deposits and processes queued exits before holders redeem directly. A delayed batch uses its own round's outcome, not a later shutdown.
+
+::: {.note}
+[Six-mark lifecycle][lifecycle] · [Conversion model][conversion] · [Vault contract][vault]. Anyone may deliver a ready claim to its recorded recipient. A rejected request returns to its owner. C1 uses custom queues, not the ERC-4626 or ERC-7540 interfaces.
+:::
+
+## A swap before the payment clears {#swap}
+
+The trader buys 9,727 shares, sells 4,863 back while a payment is unresolved, then redeems the remaining 4,864. Only the last step asks the vault for collateral.
+
+The [local pair test][pool] deploys the Uniswap V2 core factory and pair from the locked package. A long vault has 1,000,000 shares and 10,000 lots at 100. A liquidity provider puts 400,000 shares and 400,000 collateral atoms into the pair. The market publishes the final price of 95 before the first swap, but has not yet applied it.
+
+::: {#pair}
+| Pool balances | Collateral | Shares | Trader's shares |
+|:---|---:|---:|---:|
+| Initial liquidity | 400,000 | 400,000 | 0 |
+| Pay 10,000 atoms | 410,000 | 390,273 | 9,727 |
+| Sell 4,863 shares | 404,970 | 395,136 | 4,864 |
+:::
+
+For input $x$ with input reserve $X$ and output reserve $Y$, the test requests the integer output below. The second swap reverses the reserve roles and uses the updated balances.
+
+$$y=\left\lfloor\frac{997xY}{1000X+997x}\right\rfloor$$
+
+Between swaps, the price drop costs the vault 50,000 atoms. The short separately reserves 50,000 for the pending payment. The trader receives 5,030 atoms for the shares sold but keeps no separate payment right on them. A cash redemption would still fail.
+
+The source then reports 3 per lot. The short recovers 20,000 and the vault collects 30,000. The provider removes liquidity. With 980,000 backing 1,000,000 shares, the trader's remaining 4,864 redeem for 4,766 atoms.
+
+::: {.result}
+**The trader receives 9,796 against 10,000 spent, a loss of 204 before gas.** The swap price comes from pool reserves. The redemption price comes from settled assets. Neither is forced to equal the reference mark.
+:::
+
+::: {.note}
+The test checks LP mint and burn, both swaps, pool reserve products, a blocked early exit and eventual redemption. [Pinned dependencies][lock]. Direct calls use an isolated chain. They demonstrate token compatibility, not routing safety, outside liquidity or a price peg.
+:::
+
+## Which matching algorithm? {#algorithms}
+
+The market needs the quantity awarded to each account, not just the clearing rate. A fast way to find a price can be a slow way to produce the full list of fills.
+
+### Three implementations, one result
+
+The **scan** repeatedly searches the remaining book for the best pair. It stops cheaply on a miss but can take quadratic work. The **paired heaps** hold the best bid and ask at their roots. Each successful cross exhausts at least one order, so $n$ orders need at most $n-1$ crosses. Heap construction and removal take at most $O(n\log n)$ work overall and $O(n)$ space, independent of the number of lots per order.
+
+The **augmented AVL trees** store subtree volumes. At an ask rate $p$, supply $S(p)$ counts lots offered at or below $p$, and demand $D(p)$ counts bids at or above it. The greatest feasible matched size is
+
+$$Q=\max_{p\;\text{in asks}}\min\{S(p),D(p)\}.$$
+
+For an empty side use zero. Any feasible trade is bounded by both sides at its marginal ask. Conversely, taking those two priority prefixes up to the smaller volume gives a feasible allocation. Supply rises and demand falls, so the tree can search near their crossing. Use the ask containing the last filled lot as the rate, not an arbitrary maximizing price. The tree must still be built and the fills returned.
+
+::: {#matchcost}
+| Book / orders | Heaps | AVL | Scan |
+|:---|---:|---:|---:|
+| Staggered / 2 | 28,971 | 30,338 | 28,218 |
+| Staggered / 32 | 194,173 | 306,676 | 612,483 |
+| Tied / 32 | 187,645 | 310,487 | 679,890 |
+| No cross / 32 | 90,889 | 285,865 | 89,459 |
+| Staggered / 128 | 873,018 | 1,526,019 | 8,519,196 |
+:::
+
+C1 uses heaps. The scan wins on the small and no-cross rows shown. At 32 staggered orders the heaps use the least gas of the three. The 128-order row is an isolated experiment, not a supported market size.
+
+::: {.note}
+[Matcher bench][bench] · [Python AVL][tree] · [Gas fixture][gas]. Gas per transaction includes the input and return path, not market custody. The fixture names heaps `tree` and the volume-ranked AVL `volume`.
+:::
+
+## The cost of closing {#cost}
+
+Closing a full 32-seat market took 1,794,275 gas in one call. Completing the exit for everyone took 5,845,253 across many transactions. The second number includes the first.
+
+The benchmark uses three daily marks, a 127-atom fee, 25% short protection and a separate ceiling of 30,000 per lot. Each seat posts 1,000,000. At full size, 32 lots match per side. The last interval opens at 101,000. The ordinary close uses 72,000. Every owner first requests a stop.
+
+::: {#close .total}
+| Gas used | Timely | No price | No report |
+|:---|---:|---:|---:|
+| All stops | 1,273,504 | 1,273,504 | 1,273,504 |
+| Final price | 52,496 | 0 | 52,496 |
+| Close and detach | 1,794,275 | 1,786,145 | 1,794,275 |
+| Payment report | 71,132 | 71,132 | 0 |
+| Resolve | 34,681 | 34,681 | 52,136 |
+| Collect and withdraw | 2,539,268 | 2,539,268 | 2,539,268 |
+| Sponsor withdrawal | 41,009 | 41,009 | 41,009 |
+| Relay withdrawal | 38,888 | 38,888 | 38,888 |
+| Total | 5,845,253 | 5,784,627 | 5,791,576 |
+:::
+
+A zero means no transaction was sent. With no price, the market releases budgets without a final mark transfer or reward. It still detaches the 960,000 payment reserve. With no report, it waits until the evidence deadline, then assigns half the ceiling. The timely report deliberately gives the same 15,000 per lot. The harness checks the evidence ID as well as the amount and drains market custody on all three paths.
+
+### What is in the bill?
+
+These are successful local transaction receipts including overhead. Withdrawals include previously accrued balances. Setup, earlier advances, off-chain reporting and rejected simulations are excluded. Compare the single-call row with a transaction budget; use the total to estimate the work shared by the whole group. Neither measures time spent waiting.
+
+::: {.note}
+[Benchmark sequence][run] · [All receipt measurements][gas]. `receipt.gasUsed` is not a worst-case bound or a currency quote. A network fee estimate also requires gas prices and any network-specific charges.
+:::
+
+## Seats, holders and queues {#scale}
+
+Adding shareholders did not change the measured market advance. Adding funded orders did. The difference is which accounts the market has to visit.
+
+::: {#seats}
+| Seats | Open | Renew | Close and detach | Full exit |
+|:---|---:|---:|---:|---:|
+| 0 | 73,443 | 56,331 | 53,960 | 145,344 |
+| 2 | 108,074 | 92,218 | 202,881 | 677,889 |
+| 8 | 214,417 | 198,561 | 516,142 | 1,706,344 |
+| 16 | 363,476 | 347,620 | 941,356 | 3,085,150 |
+| 32 | 667,841 | 651,985 | 1,794,275 | 5,845,253 |
+:::
+
+In a separate two-seat experiment, a vault with **1 holder** and the same vault configuration with **1,024 holders** each used **81,494 gas** to advance. This excludes distributing the shares. Processing 16 entries and 16 exits took 1,343,551 gas. Enqueueing took 5,382,206 and claiming took 1,741,365, for 8,467,122 altogether, excluding the market advance. In this batch 16 shares retire against 15 atoms. Equal remainders give the first 15 requests one atom each and the last zero. All new deposits return.
+
+### Can a running sum replace the seat loop?
+
+For a fixed ordering of lots, suppose interval $j$ fills the first $m_j$ ranks and pays $d_j$ per lot. The first $r$ ranks earn $V(r)=\sum_j d_j\min(r,m_j)$. Store two prefix sums over fill sizes: the sum of $d_j$ and of $m_jd_j$. Splitting at $r$ gives
+
+$$V(r)=\sum_{m_j\le r}m_jd_j+r\sum_{m_j>r}d_j.$$
+
+Subtract $V(a)$ from $V(b)$ to value ranks $[a,b)$. A Fenwick tree updates and reads in logarithmic work. With capacity 1,048,576, a first one-lot write cost 518,633 gas, a full-prefix write 33,285 and the tested range read 78,454. Capacity is not a count of funded accounts. Changing priority, depleted collateral and fees still need treatment. This index does not settle C1.
+
+::: {.note}
+[Holders and queues][pool] · [Prefix experiment][prefix] · [Gas fixture][gas]. Each update is checked against directly summing the historical overlap. The recorded read is a transaction, not a free local query.
+:::
+
+## How tracking breaks {#tracking}
+
+A short can pay every atom promised for one interval and still lack the collateral to trade the next one. Measure a capped payment separately from a failure to renew.
+
+### A one-lot counterexample
+
+At 100 with 25% protection, the short posts 25. A move to 124 pays the long 24 and leaves the short 1. A new short lot requires 31. At 125 the full 25 changes hands and the short has nothing left. At 140 the transfer is still 25, leaving 15 unpaid. None of these three paths renews without another source of capital.
+
+::: {#stress}
+| Interval | Buffer | Tested | Missing | Capped | Max gap | No rematch |
+|:---|---:|---:|---:|---:|---:|---:|
+| 1 day | 25% | 5 | 2 | 1 | 3,750 | 4 |
+| 1 day | 50% | 5 | 2 | 0 | 0 | 4 |
+| 2 days | 25% | 4 | 2 | 1 | 5,000 | 2 |
+| 2 days | 50% | 4 | 2 | 0 | 0 | 2 |
+:::
+
+The [synthetic series][series] uses eight daily slots, with a blank observation and a terminal zero. Each overlapping window starts a fresh one-lot market with minimum collateral, zero funding, no separate payment and no fee. A blank endpoint excludes that window. A zero endpoint settles and ends the series, so it counts as no rematch. The largest gap is in atoms per lot. Intermediate observations do not settle a two-day window.
+
+### What should change before a real market?
+
+Here, doubling protection eliminates the observed gaps but leaves the same counts of failed renewals. A useful calibration would replay licensed, time-stamped observations with publication delays and revisions, then measure idle time, collateral replenishment, carry, missed payments and the cost of exits. It should test a rolling pool as well as fresh windows. This small synthetic screen cannot choose the buffer or the interval.
+
+::: {.note}
+[Screening program][stress] · [Boundary tests][examples]. A pool's market price introduces another source of tracking error: a willing swap counterparty can demand a discount while primary withdrawals are blocked.
+:::
+
+## Reproduce the evidence {#reproduce}
+
+The implementation and paper are separate review artifacts. The calculations here use [implementation 501db06][source], not whichever version happens to be on the default branch.
+
+### Run the pilot locally
+
+Use a disposable Linux x86-64 directory with Python 3.11, Node 22 and npm 11. Check out the linked revision and run these commands from `protocol/pilot`. No external RPC, wallet key or funded account is needed.
+
+```
+npm ci --ignore-scripts --no-audit --no-fund
+npm run verify
+python3 replay.py < examples/coupon.json
+python3 stress.py examples/synthetic.csv --strides 1 2 --buffers 2500 5000
+```
+
+The [harness][local] compiles Solidity 0.8.30 via IR with 200 optimizer runs for Cancun. Anvil 1.5.1 runs on loopback. The [lockfile][lock] selects OpenZeppelin Contracts 5.4.0, ethers 6.18.0 and Uniswap V2 core 1.0.1. The market constructor requires chain ID 31337.
+
+::: {.words #checks}
+| Check | What the clean run compared |
+|:---|:---|
+| 47 Python tests | Integer accounting, boundary times, order priority, fees, claims, vault conversions and examples. |
+| 107 snapshots | Python and EVM balances, positions, rights and custody after corresponding actions. |
+| 135 order books | Three Solidity matchers against the Python AVL, including per-order fills. |
+| 173 gas fields | All measured values against the saved fixture, not only the largest book. |
+:::
+
+### The remaining decision
+
+A local swap shows that an existing holder can transfer risk without asking the other side to close. A production decision also needs an independently verifiable source and dispute rule, credible service through congestion, protection against repeated stop requests and scarce slots, exact-transfer collateral review, and independent economic and contract audits. Until then, use test tokens only.
+
+::: {.note}
+[Implementation and tests][source] · [Economic design](../WhitePaper/AxorWhitePaper.html#vault-accounting) · [Reader source](AxorBlackPaper.Rmd) · [Reproduction guide](README.md). Axor Foundation · December 2026.
+:::
+
+[source]: https://github.com/nathan-deepmm/axor/tree/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot
+[market]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/contracts/LocalMarket.sol
+[vault]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/contracts/RollingVault.sol
+[trace]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/examples/coupon.json
+[checks]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/check.mjs
+[model]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/model.py
+[auction]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/contracts/Auction.sol
+[examples]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/tests/test_examples.py
+[lifecycle]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/vault-tests.mjs
+[conversion]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/vault_model.py
+[pool]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/pool.mjs
+[lock]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/package-lock.json
+[bench]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/contracts/AuctionBench.sol
+[tree]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/tree.py
+[gas]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/examples/gas.json
+[run]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/run.mjs
+[prefix]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/contracts/PrefixBench.sol
+[series]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/examples/synthetic.csv
+[stress]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/stress.py
+[local]: https://github.com/nathan-deepmm/axor/blob/501db0698388cd355fa1f54bd5bb4bd0204667c6/protocol/pilot/local.mjs

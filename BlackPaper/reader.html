@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$pagetitle$ · AXOR C1</title>
+<link rel="icon" href="../img/axor_logo_small.png" type="image/png">
+<link rel="stylesheet" href="../brand/axor.css">
+<link rel="stylesheet" href="../WhitePaper/reader.css">
+<link rel="stylesheet" href="black-paper.css">
+</head>
+<body>
+<a class="reader-skip" href="#ownership">Skip to paper</a>
+<header class="reader-masthead">
+  <a href="../index.html" aria-label="Axor homepage"><img src="../img/axor-wordmark.png" width="592" height="168" alt="Axor"></a>
+  <nav aria-label="Publication navigation"><a href="#TOC">Contents</a><a href="../WhitePaper/AxorWhitePaper.html#rolling-erc20-vaults">White paper</a><a href="$repository$/tree/$revision$/protocol/pilot">Code &amp; tests</a></nav>
+  <span class="print-label">C1 &nbsp; / &nbsp; LOCAL RESEARCH EDITION</span>
+</header>
+<main class="reader" aria-labelledby="title">
+<header id="title-block-header">
+  <p class="kicker">$edition$</p>
+  <h1 id="title" class="title">$title$</h1>
+  <p class="deck">$subtitle$</p>
+  <p class="date">$date$ &nbsp; · &nbsp; Pilot <a href="$repository$/tree/$revision$/protocol/pilot"><code>$shortrev$</code></a></p>
+</header>
+<figure class="cover">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 222" role="img" aria-labelledby="chart-title chart-desc">
+  <title id="chart-title">One vault, two ways to exit</title>
+  <desc id="chart-desc">The example trader buys 9,727 shares, sells 4,863 before the payment resolves, then redeems the other 4,864. The vault holds the payment right throughout.</desc>
+  <defs>
+    <linearGradient id="band" x1="0" x2="1" y1="0" y2=".8"><stop stop-color="#111b24"/><stop offset="1" stop-color="#20465a"/></linearGradient>
+    <linearGradient id="flow" x1="0" x2="1"><stop stop-color="#f0e04a"/><stop offset=".34" stop-color="#fa0a37"/><stop offset=".68" stop-color="#75c04e"/><stop offset="1" stop-color="#33a7dc"/></linearGradient>
+    <pattern id="grid" width="32" height="24" patternUnits="userSpaceOnUse"><path d="M 0 24 V 0 H 32" fill="none" stroke="#fff" opacity=".12"/></pattern>
+  </defs>
+  <rect width="640" height="222" fill="url(#band)"/><rect width="640" height="222" fill="url(#grid)"/>
+  <path d="M0 90 H172 C275 90 243 38 336 38 H640 V59 H336 C243 59 275 111 172 111 H0Z" fill="url(#flow)" opacity=".32"/>
+  <path d="M0 111 H172 C275 111 243 164 336 164 H640 V185 H336 C243 185 275 132 172 132 H0Z" fill="url(#flow)" opacity=".32"/>
+  <path d="M0 111 H172 C263 111 254 49 336 49 H640 M172 111 C263 111 254 175 336 175 H640" stroke="#fff" stroke-width="1.6" fill="none"/>
+  <path d="M393 78 V144" stroke="#d7e6eb" stroke-dasharray="3 4"/>
+  <g fill="white"><circle cx="62" cy="111" r="5"/><circle cx="332" cy="49" r="5"/><circle cx="480" cy="175" r="5"/>
+  <g font-size="17" font-weight="600"><text x="29" y="73">Buy 9,727</text><text x="321" y="30">Sell 4,863</text><text x="426" y="154">Redeem 4,864</text></g>
+  <g font-size="15"><text x="29" y="156">Vault shares</text><text x="320" y="83" text-anchor="end">Swap</text><text x="407" y="116">Payment resolves</text><text x="475" y="207">Cash exit</text></g></g>
+</svg>
+<figcaption>$caption$</figcaption>
+</figure>
+<nav id="TOC" aria-labelledby="toc-title">
+<h2 id="toc-title">Contents</h2>
+$table-of-contents$
+</nav>
+$body$
+</main>
+<footer class="reader-footer"><a href="#TOC">Back to contents</a><a href="../LICENSE.md">License</a></footer>
+</body>
+</html>
