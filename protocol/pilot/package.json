@@ -1,0 +1,14 @@
+{
+  "name": "axor-local-checkpoint",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"test":"python3 -m unittest discover -s tests -v && node run.mjs", "gas":"node run.mjs --gas"},
+  "devDependencies": {
+    "@foundry-rs/anvil-linux-amd64": "1.5.1",
+    "@openzeppelin/contracts": "5.4.0",
+    "@uniswap/v2-core": "1.0.1",
+    "ethers": "6.16.0",
+    "solc": "0.8.30"
+  }
+}
